@@ -1,0 +1,8 @@
+{
+  "name": "Bagiz Bakery — Pabrik Roti Bonnita",
+  "description": "Aplikasi pemesanan online, katalog produk, dan price list resmi Bagiz Bakery (Pabrik Roti Bonnita) terintegrasi pembukuan keuangan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
