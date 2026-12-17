@@ -18,6 +18,89 @@ BEGIN
 END;
 $$;
 
+-- 1b. Tabel Keuangan Dasar (Aman jika schema.sql sudah ada maupun belum dijalankan)
+CREATE TABLE IF NOT EXISTS public.wallets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'usaha' CHECK (scope IN ('usaha', 'pribadi')),
+  balance NUMERIC(15,2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.categories (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('usaha_masuk', 'usaha_keluar', 'pribadi_masuk', 'pribadi_keluar')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  wallet_id UUID REFERENCES public.wallets(id) ON DELETE SET NULL,
+  category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
+  type TEXT NOT NULL CHECK (type IN ('usaha_masuk', 'usaha_keluar', 'pribadi_masuk', 'pribadi_keluar')),
+  amount NUMERIC(15,2) NOT NULL CHECK (amount > 0),
+  description TEXT,
+  transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  source TEXT,
+  external_order_id TEXT,
+  contact_name TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.debts_receivables (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  record_type TEXT NOT NULL CHECK (record_type IN ('hutang', 'piutang')),
+  counterparty_name TEXT NOT NULL,
+  description TEXT,
+  total_amount NUMERIC(15,2) NOT NULL CHECK (total_amount > 0),
+  paid_amount NUMERIC(15,2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
+  due_date DATE,
+  status TEXT NOT NULL DEFAULT 'belum_lunas' CHECK (status IN ('belum_lunas', 'sebagian', 'lunas')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Pastikan RLS aktif & policy owner tersedia pada tabel keuangan jika belum ada
+ALTER TABLE public.wallets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.debts_receivables ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'wallets') THEN
+    CREATE POLICY "Owner manages wallets" ON public.wallets
+      FOR ALL TO authenticated
+      USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'categories') THEN
+    CREATE POLICY "Owner manages categories" ON public.categories
+      FOR ALL TO authenticated
+      USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'transactions') THEN
+    CREATE POLICY "Owner manages transactions" ON public.transactions
+      FOR ALL TO authenticated
+      USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'debts_receivables') THEN
+    CREATE POLICY "Owner manages debts_receivables" ON public.debts_receivables
+      FOR ALL TO authenticated
+      USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+  END IF;
+END
+$$;
+
 -- 2. Tabel store_settings (Identitas & Aturan Pemesanan Toko)
 CREATE TABLE IF NOT EXISTS public.store_settings (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
